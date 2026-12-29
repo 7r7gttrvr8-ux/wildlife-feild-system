@@ -1,192 +1,369 @@
+
 const DB_NAME = "wildlife-field-system";
 const DB_VERSION = 1;
+
 let db;
-let pickMap, pickMarker, archiveMap;
+let map;
+let markers = [];
+
+const $ = id => document.getElementById(id);
 
 function openDB() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
+
     request.onupgradeneeded = () => {
       const database = request.result;
+
       if (!database.objectStoreNames.contains("records")) {
-        const store = database.createObjectStore("records", {keyPath:"id"});
+        const store = database.createObjectStore("records", { keyPath: "id" });
         store.createIndex("createdAt", "createdAt");
       }
     };
+
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
-function storeRecord(record) {
-  return new Promise((resolve,reject) => {
-    const tx = db.transaction("records","readwrite");
+
+function getRecords() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("records", "readonly");
+    const request = tx.objectStore("records").getAll();
+
+    request.onsuccess = () => {
+      resolve(request.result.sort((a, b) =>
+        String(b.createdAt).localeCompare(String(a.createdAt))
+      ));
+    };
+
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function saveRecord(record) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("records", "readwrite");
     tx.objectStore("records").put(record);
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
 }
-function getRecords() {
-  return new Promise((resolve,reject) => {
-    const tx = db.transaction("records","readonly");
-    const req = tx.objectStore("records").getAll();
-    req.onsuccess = () => resolve(req.result.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
-    req.onerror = () => reject(req.error);
-  });
-}
-function deleteAll() {
-  return new Promise((resolve,reject) => {
-    const tx = db.transaction("records","readwrite");
-    tx.objectStore("records").clear();
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-}
-function makeId() {
-  return "REC-" + new Date().toISOString().replace(/[-:.TZ]/g,"").slice(0,14) + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
-}
+
 function fileToDataURL(file) {
-  return new Promise((resolve,reject) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
 }
-function showView(view) {
-  ["new","records","map","system"].forEach(name => {
-    document.getElementById("view-"+name).classList.toggle("hidden", name!==view);
-  });
-  document.querySelectorAll(".tab").forEach(btn => btn.setAttribute("aria-selected", String(btn.dataset.view===view)));
-  if (view==="records") renderRecords();
-  if (view==="system") updateStatus();
-  if (view==="map") renderArchiveMap();
-  if (view==="new") setTimeout(initPickMap, 100);
-}
-document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click",()=>showView(btn.dataset.view)));
 
-document.getElementById("recordForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const status = document.getElementById("saveStatus");
-  const files = [...document.getElementById("photos").files];
-  if (files.length>5) { status.textContent="LIMIT: choose no more than five photographs."; return; }
-  if (files.some(file=>!file.type.startsWith("image/"))) { status.textContent="ERROR: image files only."; return; }
-  status.textContent="SAVING RECORD TO THIS DEVICE…";
-  try {
-    const photos = await Promise.all(files.map(async file => ({name:file.name,type:file.type,data:await fileToDataURL(file)})));
-    const record = {
-      id:makeId(), createdAt:new Date().toISOString(),
-      observationDate:document.getElementById("date").value,
-      observationTime:document.getElementById("time").value,
-      species:document.getElementById("species").value.trim() || "Unidentified",
-      group:document.getElementById("group").value,
-      habitat:document.getElementById("habitat").value,
-      location:document.getElementById("location").value.trim(),
-      latitude:document.getElementById("latitude").value.trim() ? Number(document.getElementById("latitude").value) : null,
-      longitude:document.getElementById("longitude").value.trim() ? Number(document.getElementById("longitude").value) : null,
-      notes:document.getElementById("notes").value.trim(),
-      photos, syncStatus:"LOCAL — NOT YET SYNCED"
-    };
-    if ((record.latitude===null)!==(record.longitude===null)) throw new Error("Enter both latitude and longitude, or leave both blank.");
-    if (record.latitude!==null && (!Number.isFinite(record.latitude)||!Number.isFinite(record.longitude)||Math.abs(record.latitude)>90||Math.abs(record.longitude)>180)) throw new Error("Coordinates are not valid.");
-    await storeRecord(record);
-    document.getElementById("recordForm").reset();
-    document.getElementById("date").value=new Date().toISOString().slice(0,10);
-    status.textContent="SAVED: "+record.id+" — stored on this device.";
-  } catch(error) {
-    status.textContent="SAVE FAILED: "+error.message;
-  }
-});
-async function renderRecords() {
-  const list=document.getElementById("recordList"), empty=document.getElementById("empty");
-  const query=document.getElementById("search").value.toLowerCase();
-  const records=await getRecords();
-  const filtered=records.filter(r=>[r.id,r.species,r.group,r.habitat,r.location,r.notes].join(" ").toLowerCase().includes(query));
-  list.replaceChildren();
-  empty.classList.toggle("hidden",filtered.length!==0);
-  filtered.forEach(record=>{
-    const card=document.createElement("article"); card.className="record";
-    const title=document.createElement("strong"); title.textContent=record.species+" · "+record.group;
-    const meta=document.createElement("small"); meta.textContent=record.id+" | "+record.observationDate+" "+(record.observationTime||"")+" | "+record.habitat+" | "+record.syncStatus;
-    const notes=document.createElement("p"); notes.textContent=record.notes||"No notes entered."; notes.className="muted";
-    card.append(title,meta,notes);
-    if(record.location){const loc=document.createElement("small");loc.textContent="Location: "+record.location;card.append(loc);}
-    if(record.latitude!==null && record.longitude!==null){const coords=document.createElement("small");coords.textContent="Map pin: "+record.latitude+", "+record.longitude+" ";const link=document.createElement("a");link.className="maplink";link.href="https://www.openstreetmap.org/?mlat="+encodeURIComponent(record.latitude)+"&mlon="+encodeURIComponent(record.longitude)+"#map=16/"+encodeURIComponent(record.latitude)+"/"+encodeURIComponent(record.longitude);link.target="_blank";link.rel="noopener";link.textContent="Open map";coords.append(link);card.append(coords);}
-    if(record.photos.length){const strip=document.createElement("div");strip.className="photos";record.photos.forEach(photo=>{const img=document.createElement("img");img.src=photo.data;img.alt="Observation photograph";strip.append(img);});card.append(strip);}
-    list.append(card);
-  });
+function makeId() {
+  return "REC-" + Date.now() + "-" +
+    crypto.randomUUID().slice(0, 6).toUpperCase();
 }
-document.getElementById("search").addEventListener("input",renderRecords);
 
-function initPickMap() {
-  if (!window.L) {
-    document.getElementById("mapStatus").textContent = "Interactive map unavailable. You can still enter coordinates manually.";
+function showIdentification(name, probability) {
+  const percentage = Math.round(probability * 100);
+  $("identification").textContent =
+    name + " — " + percentage + "%";
+}
+
+$("photo").addEventListener("change", async () => {
+  const file = $("photo").files[0];
+
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Please select an image.");
+    $("photo").value = "";
     return;
   }
-  if (!pickMap) {
-    pickMap = L.map("pickMap").setView([50.9,-1.4], 8);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(pickMap);
-    pickMap.on("click", event => setPin(event.latlng.lat,event.latlng.lng));
-  }
-  setTimeout(()=>pickMap.invalidateSize(),100);
-}
-function setPin(lat,lng) {
-  document.getElementById("latitude").value=lat.toFixed(6);
-  document.getElementById("longitude").value=lng.toFixed(6);
-  document.getElementById("mapStatus").textContent="PIN SET: "+lat.toFixed(6)+", "+lng.toFixed(6);
-  if (window.L && pickMap) {
-    if(pickMarker) pickMarker.remove();
-    pickMarker=L.marker([lat,lng]).addTo(pickMap);
-  }
-}
-async function renderArchiveMap() {
-  const records=await getRecords();
-  const located=records.filter(r=>Number.isFinite(r.latitude)&&Number.isFinite(r.longitude));
-  const label=document.getElementById("mapRecords");
-  label.textContent=located.length+" mapped observation(s) out of "+records.length+" record(s).";
-  if(!window.L){label.textContent+=" Interactive map needs an internet connection; coordinates remain saved.";return;}
-  if(!archiveMap){
-    archiveMap=L.map("archiveMap").setView([54.5,-3.0],6);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(archiveMap);
-  }
-  setTimeout(()=>archiveMap.invalidateSize(),100);
-  if(archiveMap._recordMarkers){archiveMap._recordMarkers.forEach(m=>m.remove());}
-  archiveMap._recordMarkers=located.map(r=>L.marker([r.latitude,r.longitude]).addTo(archiveMap).bindPopup("<b>"+escapeHTML(r.species)+"</b><br>"+escapeHTML(r.observationDate)+"<br>"+escapeHTML(r.id)));
-  if(located.length){const group=L.featureGroup(archiveMap._recordMarkers);archiveMap.fitBounds(group.getBounds().pad(0.2));}
-}
-function escapeHTML(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-document.getElementById("latitude").addEventListener("change",()=>{const lat=Number(document.getElementById("latitude").value),lng=Number(document.getElementById("longitude").value);if(Number.isFinite(lat)&&Number.isFinite(lng))setPin(lat,lng);});
-document.getElementById("longitude").addEventListener("change",()=>{const lat=Number(document.getElementById("latitude").value),lng=Number(document.getElementById("longitude").value);if(Number.isFinite(lat)&&Number.isFinite(lng))setPin(lat,lng);});
-async function updateStatus() {
-  const records=await getRecords();
-  document.getElementById("deviceStatus").textContent =
-    (navigator.onLine?"NETWORK: ONLINE":"NETWORK: OFFLINE")+" | LOCAL RECORDS: "+records.length+" | STORAGE: INDEXEDDB";
-}
-document.getElementById("export").addEventListener("click",async()=>{
-  const records=await getRecords();
-  const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),records},null,2)],{type:"application/json"});
-  const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="wildlife-field-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);
+
+  $("preview").src = await fileToDataURL(file);
+  $("preview").hidden = false;
+  $("identification").textContent = "";
 });
-document.getElementById("clear").addEventListener("click",async()=>{
-  if(confirm("Permanently delete all records stored on this device? Export a backup first.")){
-    await deleteAll();renderRecords();updateStatus();alert("Local records deleted.");
-  }
-});
-window.addEventListener("online",updateStatus);
-window.addEventListener("offline",updateStatus);
-(async()=>{
-  document.getElementById("date").value=new Date().toISOString().slice(0,10);
-  try {
-    db=await openDB();
-    document.getElementById("connection").textContent=navigator.onLine?"SYSTEM READY · NETWORK AVAILABLE":"SYSTEM READY · OFFLINE MODE";
-    if("serviceWorker" in navigator) {
-      try { await navigator.serviceWorker.register("./sw.js"); } catch(e) { console.warn("Service worker registration failed",e); }
+
+// Photo-only identification. Runs only when the report is submitted.
+async function identifyPhoto(file) {
+  const form = new FormData();
+  form.append("image", file);
+
+  const response = await fetch(
+    "https://multi-source.identify.biodiversityanalysis.eu/v2/observation/identify",
+    {
+      method: "POST",
+      body: form
     }
-    updateStatus();
-    initPickMap();
-  } catch(error) {
-    document.getElementById("connection").textContent="STORAGE ERROR — "+error.message;
+  );
+
+  if (!response.ok) {
+    throw new Error("Identification service unavailable");
+  }
+
+  const result = await response.json();
+  const prediction = result.predictions?.[0]?.taxa?.items?.[0];
+
+  if (!prediction || typeof prediction.probability !== "number") {
+    throw new Error("No identification returned");
+  }
+
+  return {
+    name: prediction.scientific_name,
+    probability: prediction.probability
+  };
+}
+
+$("locationButton").addEventListener("click", () => {
+  $("locationStatus").textContent = "Finding location...";
+
+  if (!navigator.geolocation) {
+    $("locationStatus").textContent = "GPS unavailable";
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    position => {
+      $("locationStatus").dataset.latitude =
+        position.coords.latitude;
+      $("locationStatus").dataset.longitude =
+        position.coords.longitude;
+
+      $("locationStatus").textContent =
+        "Location recorded: " +
+        position.coords.latitude.toFixed(5) + ", " +
+        position.coords.longitude.toFixed(5);
+    },
+    () => {
+      $("locationStatus").textContent =
+        "Location unavailable. Report can still be saved.";
+    },
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+});
+
+$("reportForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const button = $("reportForm").querySelector(
+    'button[type="submit"]'
+  );
+
+  const file = $("photo").files[0];
+
+  if (!file) {
+    alert("Please add a photograph.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "PROCESSING REPORT...";
+
+  let identification = null;
+
+  try {
+    if (navigator.onLine) {
+      try {
+        identification = await identifyPhoto(file);
+        showIdentification(
+          identification.name,
+          identification.probability
+        );
+      } catch (error) {
+        $("identification").textContent = "Unidentified";
+      }
+    } else {
+      $("identification").textContent = "Unidentified";
+    }
+
+    const photoData = await fileToDataURL(file);
+
+    const latitude = $("locationStatus").dataset.latitude;
+    const longitude = $("locationStatus").dataset.longitude;
+
+    const record = {
+      id: makeId(),
+      createdAt: new Date().toISOString(),
+      observationDate: $("date").value,
+      observationTime: "",
+      species: identification?.name || "Unidentified",
+      identification: identification ? {
+        name: identification.name,
+        probability: identification.probability
+      } : null,
+      group: "",
+      habitat: $("habitat").value,
+      location: "",
+      latitude: latitude ? Number(latitude) : null,
+      longitude: longitude ? Number(longitude) : null,
+      notes: $("notes").value.trim(),
+      photos: [{
+        name: file.name,
+        type: file.type,
+        data: photoData
+      }],
+      syncStatus: "LOCAL — NOT YET SYNCED"
+    };
+
+    await saveRecord(record);
+
+    $("reportForm").reset();
+    $("preview").hidden = true;
+    $("preview").removeAttribute("src");
+    $("identification").textContent = "";
+    $("locationStatus").textContent = "Location not recorded";
+    delete $("locationStatus").dataset.latitude;
+    delete $("locationStatus").dataset.longitude;
+
+    alert("Report saved: " + record.id);
+    renderRecords();
+    renderMap();
+
+  } catch (error) {
+    alert("Could not save report: " + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "SUBMIT REPORT";
+  }
+});
+
+async function renderRecords() {
+  const records = await getRecords();
+  const container = $("records");
+
+  container.replaceChildren();
+
+  records.forEach(record => {
+    const card = document.createElement("article");
+    card.style.cssText =
+      "padding:15px;margin:12px 0;background:#202c25;border-radius:8px";
+
+    const title = document.createElement("h3");
+    title.textContent = record.species || "Unidentified";
+    card.append(title);
+
+    const details = document.createElement("p");
+    details.textContent =
+      (record.observationDate || "") + " · " +
+      (record.habitat || "");
+    card.append(details);
+
+    if (record.photos?.[0]?.data) {
+      const image = document.createElement("img");
+      image.src = record.photos[0].data;
+      image.alt = "Wildlife observation";
+      image.style.cssText =
+        "max-width:100%;max-height:240px;object-fit:contain";
+      card.append(image);
+    }
+
+    if (record.identification) {
+      const result = document.createElement("p");
+      result.textContent =
+        record.identification.name + " — " +
+        Math.round(record.identification.probability * 100) + "%";
+      card.append(result);
+    }
+
+    if (record.notes) {
+      const notes = document.createElement("p");
+      notes.textContent = record.notes;
+      card.append(notes);
+    }
+
+    container.append(card);
+  });
+}
+
+function initMap() {
+  if (!window.L || map) return;
+
+  map = L.map("map").setView([50.9, -1.4], 7);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap contributors"
+  }).addTo(map);
+}
+
+async function renderMap() {
+  initMap();
+
+  if (!map) return;
+
+  const records = await getRecords();
+
+  markers.forEach(marker => marker.remove());
+  markers = [];
+
+  records.forEach(record => {
+    if (
+      Number.isFinite(record.latitude) &&
+      Number.isFinite(record.longitude)
+    ) {
+      const marker = L.marker([
+        record.latitude,
+        record.longitude
+      ]).addTo(map);
+
+      marker.bindPopup(
+        String(record.species || "Unidentified") +
+        " · " + String(record.observationDate || "")
+      );
+
+      markers.push(marker);
+    }
+  });
+}
+
+$("exportButton").addEventListener("click", async () => {
+  const records = await getRecords();
+
+  const blob = new Blob(
+    [JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      records
+    }, null, 2)],
+    { type: "application/json" }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "wildlife-records-backup.json";
+  link.click();
+
+  URL.revokeObjectURL(url);
+});
+
+const style = document.createElement("style");
+style.textContent = `
+body {background:#18251e;color:#edf2ed;font-family:Arial,sans-serif;margin:0}
+header,main {padding:20px;max-width:1000px;margin:auto}
+section {background:#26352c;padding:20px;margin:20px 0;border-radius:10px}
+input,select,textarea,button {box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border-radius:5px}
+button {background:#52765a;color:white;border:0;font-weight:bold;cursor:pointer}
+button:disabled {opacity:.5}
+label {display:block;margin-top:12px}
+#preview {max-width:100%;max-height:300px;display:block;margin:12px 0}
+#map {height:400px;width:100%}
+`;
+document.head.append(style);
+
+(async () => {
+  try {
+    db = await openDB();
+    $("date").value = new Date().toISOString().slice(0, 10);
+    await renderRecords();
+    await renderMap();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  } catch (error) {
+    alert("Database error: " + error.message);
   }
 })();
