@@ -7,11 +7,10 @@
 <style>
 body{margin:0;background:#18231d;color:#e5e9df;font-family:Arial,sans-serif}
 header{padding:25px;background:#26372b;border-bottom:1px solid #52614f}
-h1{margin:0;font-size:24px}
 main{max-width:1000px;margin:auto;padding:20px}
 .panel{background:#26372b;padding:20px;border-radius:8px;margin-bottom:16px}
-button{background:#a5b58a;color:#172019;border:0;padding:12px 18px;border-radius:5px;font-weight:bold}
-input{margin:15px 0}
+button{background:#a5b58a;color:#172019;border:0;padding:12px;border-radius:5px;font-weight:bold;margin:5px}
+input{padding:10px;margin:10px 0;max-width:95%}
 .record{border-top:1px solid #52614f;padding:15px 0}
 .muted{color:#aab5a4}
 img{max-width:180px;max-height:140px;object-fit:cover;margin:5px}
@@ -24,68 +23,114 @@ img{max-width:180px;max-height:140px;object-fit:cover;margin:5px}
 </header>
 <main>
 <div class="panel">
-<h2>IMPORT FIELD BACKUP</h2>
-<p>Select your exported JSON backup file.</p>
+<h2>LOCAL DATABASE</h2>
 <input type="file" id="file" accept=".json,application/json">
-<p id="status" class="muted">No backup loaded.</p>
+<p id="status">No backup loaded.</p>
+<button id="clear">CLEAR LOCAL DATABASE</button>
 </div>
 <div class="panel">
 <h2>OBSERVATION RECORDS</h2>
-<input id="search" placeholder="Search observations..." style="width:95%;padding:10px">
+<input id="search" placeholder="Search observations..." style="width:95%">
 <div id="records"></div>
 </div>
 </main>
 <script>
 let records=[];
-const file=document.getElementById('file');
-const output=document.getElementById('records');
-const status=document.getElementById('status');
-file.addEventListener('change',async()=>{
+const dbRequest=indexedDB.open("WildlifeViewerDB",1);
+
+dbRequest.onupgradeneeded=e=>{
+ e.target.result.createObjectStore("data");
+};
+
+dbRequest.onsuccess=async e=>{
+ const db=e.target.result;
+ const tx=db.transaction("data","readonly");
+ const request=tx.objectStore("data").get("records");
+ request.onsuccess=()=>{
+  if(Array.isArray(request.result)){
+   records=request.result;
+   status.textContent=records.length+" observations saved on this Mac.";
+   render();
+  }
+ };
+};
+
+function saveRecords(){
+ const request=indexedDB.open("WildlifeViewerDB",1);
+ request.onsuccess=e=>{
+  const db=e.target.result;
+  const tx=db.transaction("data","readwrite");
+  tx.objectStore("data").put(records,"records");
+  tx.oncomplete=()=>{
+   status.textContent=records.length+" observations saved on this Mac.";
+  };
+ };
+}
+
+file.addEventListener("change",async()=>{
  const selected=file.files[0];
  if(!selected)return;
  try{
   const data=JSON.parse(await selected.text());
-  records=Array.isArray(data)?data:data.records;
-  if(!Array.isArray(records))throw new Error('Invalid backup format');
-  status.textContent=records.length+' observations loaded.';
+  if(!Array.isArray(data.records))throw new Error("Invalid backup format");
+  records=data.records;
+  saveRecords();
   render();
- }catch(e){status.textContent='Could not read backup: '+e.message;}
+ }catch(e){
+  status.textContent="Could not read backup: "+e.message;
+ }
 });
-document.getElementById('search').addEventListener('input',render);
+
+search.addEventListener("input",render);
+
+clear.onclick=()=>{
+ if(confirm("Delete all locally saved observations?")){
+  records=[];
+  saveRecords();
+  render();
+ }
+};
+
 function render(){
- const q=document.getElementById('search').value.toLowerCase();
- output.innerHTML='';
- records.filter(r=>JSON.stringify(r).toLowerCase().includes(q)).forEach(r=>{
-  const div=document.createElement('article');
-  div.className='record';
-  const title=document.createElement('h3');
-  title.textContent=r.species||'Unknown species';
+ const q=search.value.toLowerCase();
+ recordsDiv=document.getElementById("records");
+ recordsDiv.replaceChildren();
+
+ records.filter(r=>JSON.stringify(r).toLowerCase().includes(q))
+ .forEach(r=>{
+  const div=document.createElement("article");
+  div.className="record";
+
+  const title=document.createElement("h3");
+  title.textContent=r.species||"Unknown species";
   div.appendChild(title);
-  const details=[
-   ['Date',r.observationDate],
-   ['Time',r.observationTime],
-   ['Group',r.group],
-   ['Habitat',r.habitat],
-   ['Location',r.location],
-   ['Coordinates',r.latitude&&r.longitude?r.latitude+', '+r.longitude:''],
-   ['Notes',r.notes]
-  ];
-  details.forEach(([label,value])=>{
+
+  [
+   ["Date",r.observationDate],
+   ["Time",r.observationTime],
+   ["Group",r.group],
+   ["Habitat",r.habitat],
+   ["Location",r.location],
+   ["Coordinates",r.latitude&&r.longitude?r.latitude+", "+r.longitude:""],
+   ["Notes",r.notes]
+  ].forEach(([label,value])=>{
    if(value){
-    const p=document.createElement('p');
-    p.textContent=label+': '+value;
+    const p=document.createElement("p");
+    p.textContent=label+": "+value;
     div.appendChild(p);
    }
   });
+
   (r.photos||[]).forEach(photo=>{
    if(photo.data){
-    const img=document.createElement('img');
+    const img=document.createElement("img");
     img.src=photo.data;
-    img.alt=photo.name||'Observation photo';
+    img.alt=photo.name||"Observation photo";
     div.appendChild(img);
    }
   });
-  output.appendChild(div);
+
+  recordsDiv.appendChild(div);
  });
 }
 </script>
