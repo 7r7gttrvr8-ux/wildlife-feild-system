@@ -1,124 +1,69 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#18231d">
-  <meta name="description" content="Offline-first wildlife field recording system">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <title>Wildlife Field System</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <style>
-    :root{color-scheme:dark;--bg:#111914;--panel:#1d2a21;--panel2:#26372b;--line:#52664f;--text:#edf1e8;--muted:#b5c1b0;--accent:#9db27e;--warn:#e0bb72}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,-apple-system,sans-serif}
-    header{padding:22px 18px 16px;background:#18231d;border-bottom:1px solid var(--line)}
-    .eyebrow{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700}
-    h1{font-size:23px;letter-spacing:1px;margin:5px 0}header p{margin:0;color:var(--muted);font-size:13px}
-    main{max-width:850px;margin:auto;padding:16px}
-    nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
-    button,.tab{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:12px;border-radius:8px;font-weight:700;font-size:13px}
-    button.primary{background:#71875d;color:#101810;border:0}
-    button:active{opacity:.8}
-    .tab[aria-selected=true]{background:var(--accent);color:#142016;border-color:var(--accent)}
-    .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
-    h2{font-size:16px;margin:0 0 14px;letter-spacing:.7px}
-    label{display:block;font-size:13px;color:var(--muted);margin:13px 0 6px}
-    input,select,textarea{width:100%;padding:13px;background:#111a14;border:1px solid var(--line);border-radius:7px;color:var(--text);font:inherit}
-    textarea{min-height:100px;resize:vertical}
-    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .muted{color:var(--muted);font-size:12px}.status{padding:10px;border-radius:7px;background:#111a14;color:var(--accent);font-size:13px;margin-top:12px}
-    .record{border:1px solid var(--line);border-radius:8px;padding:12px;margin:9px 0;background:#172219}
-    .record strong{display:block}.record small{color:var(--muted)}
-    .photos{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}.photos img{width:78px;height:78px;object-fit:cover;border-radius:5px}
-    #pickMap{height:300px;border:1px solid var(--line);border-radius:8px;margin-top:8px;background:#26372b}
-    .maplink{color:var(--accent);font-size:13px}
-    .hidden{display:none!important}.danger{background:#442c27;border-color:#81584a}
-    @media(max-width:520px){.row{grid-template-columns:1fr}nav{grid-template-columns:repeat(3,1fr)}button,.tab{padding:11px 6px;font-size:12px}}
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#18251e">
+<title>Wildlife Field System</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div class="eyebrow">FIELD RESEARCH / OFFLINE TERMINAL</div>
-  <h1>WILDLIFE FIELD SYSTEM</h1>
-  <p id="connection">CHECKING SYSTEM STATUS…</p>
+<h1>WILDLIFE FIELD SYSTEM</h1>
+<p>FIELD OBSERVATION & SURVEY RECORDS</p>
 </header>
 <main>
-  <nav aria-label="Main navigation">
-    <button class="tab" data-view="new" aria-selected="true">NEW RECORD</button>
-    <button class="tab" data-view="records" aria-selected="false">MY RECORDS</button>
-    <button class="tab" data-view="map" aria-selected="false">MAP</button>
-    <button class="tab" data-view="system" aria-selected="false">SYSTEM</button>
-  </nav>
+<section>
+<h2>NEW OBSERVATION</h2>
+<form id="reportForm">
+<label>Photograph</label>
+<input id="photo" type="file" accept="image/*" capture="environment" required>
 
-  <section id="view-new">
-    <div class="panel">
-      <h2>NEW FIELD DISCOVERY</h2>
-      <form id="recordForm">
-        <label for="species">Species / identification (optional)</label>
-        <input id="species" maxlength="120" placeholder="Leave blank if unidentified">
-        <div class="row">
-          <div><label for="group">Animal group</label>
-            <select id="group"><option>Mammal</option><option>Reptile</option><option>Amphibian</option><option>Other / unknown</option></select>
-          </div>
-          <div><label for="habitat">Habitat</label>
-            <select id="habitat"><option>Heathland</option><option>Woodland</option><option>Grassland</option><option>Wetland</option><option>Farmland</option><option>Coastal</option><option>Urban</option><option>Other</option></select>
-          </div>
-        </div>
-        <div class="row">
-          <div><label for="date">Observation date</label><input id="date" type="date" required></div>
-          <div><label for="time">Observation time</label><input id="time" type="time"></div>
-        </div>
-        <label for="location">Location description / grid reference</label>
-        <input id="location" maxlength="180" placeholder="Place name or OS grid reference">
-        <label>Map pin</label>
-        <p class="muted">When online, tap the map to place a pin. When offline, enter latitude and longitude below.</p>
-        <div id="pickMap"></div>
-        <div class="row">
-          <div><label for="latitude">Latitude</label><input id="latitude" inputmode="decimal" placeholder="e.g. 50.9097"></div>
-          <div><label for="longitude">Longitude</label><input id="longitude" inputmode="decimal" placeholder="e.g. -1.4044"></div>
-        </div>
-        <p id="mapStatus" class="muted">Map waiting to load.</p>
-        <label for="notes">Field notes</label>
-        <textarea id="notes" maxlength="4000" placeholder="Record only what you observed. Separate uncertainty from confirmed facts."></textarea>
-        <label for="photos">Photographs (up to 5)</label>
-        <input id="photos" type="file" accept="image/*" multiple>
-        <p class="muted">Photos and records are saved on this device first. Do not approach, handle or disturb wildlife to obtain a photograph.</p>
-        <button class="primary" type="submit" style="width:100%;margin-top:14px">SAVE TO DEVICE</button>
-      </form>
-      <div id="saveStatus" class="status" role="status">READY — records will be stored locally.</div>
-    </div>
-  </section>
+<img id="preview" hidden alt="Selected wildlife photograph">
 
-  <section id="view-records" class="hidden">
-    <div class="panel">
-      <h2>PERSONAL DISCOVERY ARCHIVE</h2>
-      <input id="search" placeholder="Search your own records…" aria-label="Search records">
-      <div id="recordList"></div>
-      <p id="empty" class="muted">No records saved on this device yet.</p>
-    </div>
-  </section>
+<div id="identification">Identification pending</div>
 
-  <section id="view-map" class="hidden">
-    <div class="panel">
-      <h2>DISCOVERY MAP</h2>
-      <p class="muted">Pins show the saved coordinates of your own observations. The basemap needs internet; saved coordinates remain available offline.</p>
-      <div id="archiveMap" style="height:380px;border:1px solid var(--line);border-radius:8px;background:#26372b"></div>
-      <div id="mapRecords" class="muted" style="margin-top:10px"></div>
-    </div>
-  </section>
+<label>Date</label>
+<input id="date" type="date" required>
 
-  <section id="view-system" class="hidden">
-    <div class="panel">
-      <h2>DEVICE STATUS</h2>
-      <div id="deviceStatus" class="status">Loading…</div>
-      <p class="muted">This first build stores records and photographs in the browser's IndexedDB storage. It does not yet upload to Google Drive. The next build stage adds the Apps Script synchronisation endpoint.</p>
-      <button id="export" class="primary" style="width:100%;margin-top:10px">EXPORT BACKUP (JSON)</button>
-      <button id="clear" class="danger" style="width:100%;margin-top:10px">DELETE ALL LOCAL RECORDS</button>
-      <p class="muted">Export a backup before clearing browser data or removing the app.</p>
-    </div>
-  </section>
+<label>Habitat</label>
+<select id="habitat" required>
+<option value="">Select habitat</option>
+<option>Woodland</option>
+<option>Grassland</option>
+<option>Heathland</option>
+<option>Wetland</option>
+<option>Coastal</option>
+<option>Urban</option>
+<option>Farmland</option>
+<option>Other</option>
+</select>
+
+<label>Notes</label>
+<textarea id="notes" placeholder="Observation notes"></textarea>
+
+<button type="button" id="locationButton">GET GPS LOCATION</button>
+<p id="locationStatus">Location not recorded</p>
+
+<button type="submit">SUBMIT REPORT</button>
+</form>
+</section>
+
+<section>
+<h2>DISCOVERY MAP</h2>
+<div id="map"></div>
+</section>
+
+<section>
+<h2>LOCAL RECORDS</h2>
+<button id="exportButton">EXPORT DATABASE</button>
+<div id="records"></div>
+</section>
 </main>
-<script src="./app.js"></script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
