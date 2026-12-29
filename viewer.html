@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151f19">
 <title>Wildlife Field Intelligence</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
@@ -15,14 +16,16 @@ header p{color:#9daf9e;font-size:12px;letter-spacing:2px}
 main{max-width:1200px;margin:auto;padding:20px}
 .panel{background:#202d25;border:1px solid #35463a;border-radius:8px;padding:20px;margin-bottom:20px}
 h2{font-size:15px;letter-spacing:2px}
-button,.filebutton{background:#526f58;color:white;border:0;padding:12px 16px;border-radius:4px;cursor:pointer;font-weight:bold}
+button{background:#526f58;color:white;border:0;padding:12px 16px;border-radius:4px;cursor:pointer;font-weight:bold}
 input{padding:12px;background:#111a14;color:white;border:1px solid #536456;max-width:100%}
+#searchRecords{width:100%;margin:12px 0;font-size:15px}
 #map{height:480px;border-radius:6px}
 #records{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px}
 .record{background:#18231c;border:1px solid #35463a;padding:15px;border-radius:6px;overflow-wrap:anywhere}
 .record img{width:100%;max-height:220px;object-fit:contain;background:#111}
 .muted{color:#9eae9f;font-size:12px}
 #status{color:#b6c8b7}
+#clearDatabase{font-size:9px;padding:4px 7px;background:#653b36;margin-top:20px;width:auto}
 </style>
 </head>
 <body>
@@ -30,15 +33,13 @@ input{padding:12px;background:#111a14;color:white;border:1px solid #536456;max-w
 <h1>WILDLIFE FIELD INTELLIGENCE</h1>
 <p>FIELD OBSERVATION DATABASE · DESKTOP VIEWER</p>
 </header>
+
 <main>
 <section class="panel">
 <h2>DATABASE IMPORT</h2>
-<p class="muted">Import a JSON backup exported from the field application.</p>
+<p class="muted">Import a JSON backup exported from the iPad field application.</p>
 <input type="file" id="file" accept=".json,application/json">
 <p id="status">Waiting for database import.</p>
-<button id="clearDatabase" style="width:auto;padding:4px 7px;font-size:9px;background:#653b36;margin-top:20px">
-CLEAR DATABASE
-</button> 
 </section>
 
 <section class="panel">
@@ -48,8 +49,11 @@ CLEAR DATABASE
 
 <section class="panel">
 <h2>FIELD RECORDS</h2>
+<input type="search" id="searchRecords"
+placeholder="Search species, habitat, date, notes or record ID...">
 <p id="count" class="muted">0 observations</p>
 <div id="records"></div>
+<button id="clearDatabase" type="button">CLEAR DATABASE</button>
 </section>
 </main>
 
@@ -65,7 +69,9 @@ function openDB(){
  return new Promise((resolve,reject)=>{
   const request=indexedDB.open(DB_NAME,1);
   request.onupgradeneeded=()=>{
-   request.result.createObjectStore(STORE,{keyPath:"id"});
+   if(!request.result.objectStoreNames.contains(STORE)){
+    request.result.createObjectStore(STORE,{keyPath:"id"});
+   }
   };
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error);
@@ -77,7 +83,7 @@ function saveRecords(records){
   const tx=db.transaction(STORE,"readwrite");
   const store=tx.objectStore(STORE);
   records.forEach(record=>{
-   if(record && record.id) store.put(record);
+   if(record&&record.id)store.put(record);
   });
   tx.oncomplete=resolve;
   tx.onerror=()=>reject(tx.error);
@@ -102,19 +108,33 @@ function createMap(){
 }
 
 function addText(parent,tag,value){
- const el=document.createElement(tag);
- el.textContent=value;
- parent.appendChild(el);
- return el;
+ const element=document.createElement(tag);
+ element.textContent=value;
+ parent.appendChild(element);
+ return element;
 }
 
 async function render(){
- const records=await getRecords();
+ const allRecords=await getRecords();
+ const query=document.getElementById("searchRecords").value
+  .toLowerCase().trim();
+
+ const records=allRecords.filter(record=>
+  [
+   record.species,
+   record.habitat,
+   record.observationDate,
+   record.notes,
+   record.id,
+   record.identification?.name
+  ].some(value=>String(value||"").toLowerCase().includes(query))
+ );
+
  const container=document.getElementById("records");
  container.replaceChildren();
 
  document.getElementById("count").textContent=
-  records.length+" observations";
+  records.length+" matching observations · "+allRecords.length+" total";
 
  markers.forEach(marker=>marker.remove());
  markers=[];
@@ -152,7 +172,7 @@ async function render(){
    );
   }
 
-  if(record.latitude!=null && record.longitude!=null){
+  if(record.latitude!=null&&record.longitude!=null){
    addText(card,"p","GPS: "+
     Number(record.latitude).toFixed(5)+", "+
     Number(record.longitude).toFixed(5)
@@ -163,13 +183,13 @@ async function render(){
    ]).addTo(map);
 
    marker.bindPopup(
-    String(record.species||"Unidentified")
+    String(record.species||"Unidentified")+
+    " · "+String(record.observationDate||"")
    );
-
    markers.push(marker);
   }
 
-  if(record.notes) addText(card,"p",record.notes);
+  if(record.notes)addText(card,"p",record.notes);
   addText(card,"p","Record ID: "+(record.id||"Unknown"));
   container.appendChild(card);
  });
@@ -198,6 +218,35 @@ document.getElementById("file").addEventListener("change",async event=>{
  }
 });
 
+document.getElementById("searchRecords").addEventListener("input",render);
+
+document.getElementById("clearDatabase").addEventListener("click",async()=>{
+ if(!confirm("Are you sure you want to delete ALL viewer submissions?"))return;
+ if(!confirm("FINAL WARNING: This cannot be undone. Continue?"))return;
+
+ const code=prompt("Enter administrator code:");
+
+ if(code!=="4286"){
+  alert("Incorrect code.");
+  return;
+ }
+
+ try{
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(STORE,"readwrite");
+   tx.objectStore(STORE).clear();
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error);
+  });
+
+  await render();
+  document.getElementById("status").textContent="Viewer database cleared.";
+  alert("Viewer database cleared.");
+ }catch(error){
+  alert("Could not clear database: "+error.message);
+ }
+});
+
 (async()=>{
  try{
   db=await openDB();
@@ -208,26 +257,6 @@ document.getElementById("file").addEventListener("change",async event=>{
    "Database error: "+error.message;
  }
 })();
- document.getElementById("clearDatabase").addEventListener("click", async () => {
-  if (!confirm("Are you sure you want to delete ALL submissions?")) return;
-  if (!confirm("FINAL WARNING: This cannot be undone. Continue?")) return;
-
-  const code = prompt("Enter administrator code:");
-
-  if (code !== "4286") {
-    alert("Incorrect code.");
-    return;
-  }
-
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).clear();
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-
-  await render();
-  alert("Database cleared.");
-});</script>
+</script>
 </body>
 </html>
