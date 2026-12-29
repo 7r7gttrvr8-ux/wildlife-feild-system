@@ -208,6 +208,26 @@ document.getElementById("file").addEventListener("change",async event=>{
    "Database error: "+error.message;
  }
 })();
-</script>
+ document.getElementById("clearDatabase").addEventListener("click", async () => {
+  if (!confirm("Are you sure you want to delete ALL submissions?")) return;
+  if (!confirm("FINAL WARNING: This cannot be undone. Continue?")) return;
+
+  const code = prompt("Enter administrator code:");
+
+  if (code !== "4286") {
+    alert("Incorrect code.");
+    return;
+  }
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+
+  await render();
+  alert("Database cleared.");
+});</script>
 </body>
 </html>
