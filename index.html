@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,7 +8,27 @@
 <title>Wildlife Field System</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#151e18;color:#e7eee8;font-family:Arial,sans-serif}
+header{padding:28px 22px;background:#202d24;border-bottom:2px solid #627c65}
+header h1{font-size:23px;letter-spacing:2px;margin:0 0 8px}
+header p{font-size:11px;letter-spacing:2px;color:#a7b7a8;margin:0}
+main{max-width:850px;margin:auto;padding:18px}
+section{background:#202d25;border:1px solid #35483a;border-radius:7px;padding:20px;margin-bottom:20px}
+h2{font-size:14px;letter-spacing:2px;margin-top:0;color:#c6d5c8}
+label{display:block;font-size:13px;color:#c5d0c6;margin:17px 0 7px}
+input,select,textarea{width:100%;padding:12px;background:#121b15;color:#e7eee8;border:1px solid #536456;border-radius:4px;font-size:14px}
+textarea{min-height:95px;resize:vertical}
+button{width:100%;padding:14px;background:#526f58;color:white;border:0;border-radius:4px;font-weight:bold;letter-spacing:1px;margin-top:14px;cursor:pointer}
+button:disabled{opacity:.5}
+#preview{display:block;max-width:100%;max-height:300px;margin-top:12px;border-radius:5px}
+#identification{font-size:14px;font-weight:bold;margin-top:10px}
+#locationStatus{font-size:12px;color:#a9b9aa}
+#map{height:350px;border-radius:5px}
+#records article{background:#17231b;padding:15px;margin:12px 0;border-radius:5px}
+#records img{max-width:100%;max-height:220px;object-fit:contain}
+</style>
 </head>
 <body>
 <header>
@@ -18,17 +39,15 @@
 <section>
 <h2>NEW OBSERVATION</h2>
 <form id="reportForm">
-<label>Photograph</label>
+<label for="photo">PHOTOGRAPH</label>
 <input id="photo" type="file" accept="image/*" capture="environment" required>
-
 <img id="preview" hidden alt="Selected wildlife photograph">
+<div id="identification"></div>
 
-<div id="identification">Identification pending</div>
-
-<label>Date</label>
+<label for="date">DATE</label>
 <input id="date" type="date" required>
 
-<label>Habitat</label>
+<label for="habitat">HABITAT</label>
 <select id="habitat" required>
 <option value="">Select habitat</option>
 <option>Woodland</option>
@@ -41,7 +60,7 @@
 <option>Other</option>
 </select>
 
-<label>Notes</label>
+<label for="notes">NOTES</label>
 <textarea id="notes" placeholder="Observation notes"></textarea>
 
 <button type="button" id="locationButton">GET GPS LOCATION</button>
@@ -62,7 +81,6 @@
 <div id="records"></div>
 </section>
 </main>
-
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
