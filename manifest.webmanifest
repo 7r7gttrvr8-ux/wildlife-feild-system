@@ -1,0 +1,11 @@
+{
+  "name": "Wildlife Field System",
+  "short_name": "Wildlife Field",
+  "description": "Offline-first wildlife field recording system",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111914",
+  "theme_color": "#18231d",
+  "icons": []
+}
