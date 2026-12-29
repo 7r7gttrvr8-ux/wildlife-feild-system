@@ -4,221 +4,415 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wildlife Records Viewer</title>
+<title>Wildlife Field Intelligence</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
 <style>
-body {
-  margin:0;
-  background:#18231d;
-  color:#e5e9df;
-  font-family:Arial,sans-serif;
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#151d19;
+ color:#e5eae4;
+ font-family:Arial,sans-serif;
 }
-header {
-  padding:25px;
-  background:#26372b;
-  border-bottom:1px solid #52614f;
+header{
+ background:#202e26;
+ padding:25px;
+ border-bottom:1px solid #435348;
 }
-main {
-  max-width:1000px;
-  margin:auto;
-  padding:20px;
+header h1{font-size:23px;letter-spacing:2px;margin:0}
+header p{color:#a6b3a8;font-size:12px}
+main{max-width:1200px;margin:auto;padding:18px}
+.panel{
+ background:#202e26;
+ border:1px solid #39483d;
+ padding:18px;
+ margin-bottom:15px;
+ border-radius:5px;
 }
-.panel {
-  background:#26372b;
-  padding:20px;
-  border-radius:8px;
-  margin-bottom:16px;
+h2{font-size:15px;letter-spacing:1px}
+button{
+ background:#9bac85;
+ border:0;
+ padding:11px 15px;
+ margin:4px;
+ cursor:pointer;
+ border-radius:3px;
+ font-weight:bold;
+ color:#172019;
 }
-button {
-  background:#a5b58a;
-  color:#172019;
-  border:0;
-  padding:12px;
-  border-radius:5px;
-  font-weight:bold;
-  margin:5px;
+button.active{background:#d1ddbd}
+input,select,textarea{
+ background:#151d19;
+ color:white;
+ border:1px solid #526354;
+ padding:11px;
+ margin:6px 0;
+ width:100%;
+ border-radius:3px;
 }
-input {
-  padding:10px;
-  margin:10px 0;
-  max-width:95%;
+textarea{min-height:100px}
+.tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:15px}
+.view{display:none}
+.view.active{display:block}
+#map{height:480px;background:#151d19}
+.record{
+ border-top:1px solid #465348;
+ padding:15px 0;
 }
-.record {
-  border-top:1px solid #52614f;
-  padding:15px 0;
+.record img{max-width:180px;max-height:140px;margin:5px}
+.small{color:#aab7aa;font-size:12px}
+#clear{font-size:10px;padding:5px 8px;opacity:.5}
+.result{
+ display:flex;
+ gap:12px;
+ padding:12px 0;
+ border-top:1px solid #465348;
 }
-.muted {
-  color:#aab5a4;
-}
-img {
-  max-width:180px;
-  max-height:140px;
-  object-fit:cover;
-  margin:5px;
-}
-
-/* Protected database button */
-#clear {
-  font-size:10px;
-  padding:5px 8px;
-  opacity:0.45;
-  width:auto;
-}
+.result img{width:85px;height:85px;object-fit:cover}
+a{color:#c4d5a9}
 </style>
 </head>
 
 <body>
+
 <header>
-<h1>WILDLIFE RECORDS VIEWER</h1>
-<p>FIELD OBSERVATION DATABASE</p>
+<h1>WILDLIFE FIELD INTELLIGENCE</h1>
+<p>FIELD OBSERVATION DATABASE / RESEARCH SYSTEM</p>
 </header>
 
 <main>
-<div class="panel">
-<h2>LOCAL DATABASE</h2>
-<input type="file" id="file" accept=".json,application/json">
-<p id="status">No backup loaded.</p>
-<button id="clear">CLEAR LOCAL DATABASE</button>
-</div>
 
 <div class="panel">
-<h2>OBSERVATION RECORDS</h2>
-<input id="search" placeholder="Search observations..." style="width:95%">
-<div id="records"></div>
+<h2>DATABASE CONTROL</h2>
+<input type="file" id="file" accept=".json">
+<p id="status">Loading local database...</p>
+<button id="clear">CLEAR DATABASE</button>
 </div>
+
+<div class="tabs">
+<button class="active" data-page="map">DISCOVERY MAP</button>
+<button data-page="records">RECORDS</button>
+<button data-page="identify">IDENTIFICATION LAB</button>
+</div>
+
+<section id="map" class="view active">
+<div class="panel">
+<h2>OBSERVATION LOCATIONS</h2>
+<p id="mapStatus" class="small"></p>
+<div id="mapCanvas" style="height:430px"></div>
+</div>
+</section>
+
+<section id="records" class="view">
+<div class="panel">
+<h2>FIELD OBSERVATIONS</h2>
+<input id="search" placeholder="Search records...">
+<div id="recordsList"></div>
+</div>
+</section>
+
+<section id="identify" class="view">
+<div class="panel">
+<h2>SPECIES IDENTIFICATION LAB</h2>
+
+<p class="small">
+Enter the characteristics of an animal to search an online
+wildlife species catalogue. Suggestions are not confirmed
+identifications.
+</p>
+
+<label>Animal group</label>
+<select id="group">
+<option value="">Any group</option>
+<option value="Mammalia">Mammal</option>
+<option value="Aves">Bird</option>
+<option value="Reptilia">Reptile</option>
+<option value="Amphibia">Amphibian</option>
+<option value="Insecta">Insect</option>
+<option value="Arachnida">Arachnid</option>
+<option value="Mollusca">Mollusc</option>
+</select>
+
+<label>Habitat</label>
+<select id="habitat">
+<option value="">Unknown</option>
+<option>Woodland</option>
+<option>Farmland</option>
+<option>Heathland</option>
+<option>Grassland</option>
+<option>Freshwater</option>
+<option>Coastal</option>
+<option>Mountain</option>
+<option>Urban</option>
+</select>
+
+<label>Physical characteristics</label>
+<textarea id="clues"
+placeholder="Describe colour, size, markings, tail, ears, behaviour..."></textarea>
+
+<label>Geographical location</label>
+<input id="location" placeholder="e.g. South Wales">
+
+<label>Photograph (optional)</label>
+<input type="file" id="photo" accept="image/*">
+<div id="photoPreview"></div>
+
+<button id="identifyButton">SEARCH SPECIES</button>
+<p id="identifyStatus" class="small"></p>
+<div id="results"></div>
+</div>
+</section>
+
 </main>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
 <script>
-let records=[];
+const DB="WildlifeViewerDB";
+let observations=[];
+let map,markers;
 
-const file=document.getElementById("file");
-const status=document.getElementById("status");
-const output=document.getElementById("records");
-const search=document.getElementById("search");
-const clear=document.getElementById("clear");
-
-const dbRequest=indexedDB.open("WildlifeViewerDB",1);
-
-dbRequest.onupgradeneeded=e=>{
-  e.target.result.createObjectStore("data");
-};
-
-dbRequest.onsuccess=e=>{
-  const db=e.target.result;
-  const tx=db.transaction("data","readonly");
-  const request=tx.objectStore("data").get("records");
-
-  request.onsuccess=()=>{
-    if(Array.isArray(request.result)){
-      records=request.result;
-      status.textContent=records.length+
-        " observations saved on this Mac.";
-      render();
-    }
+function database(){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(DB,1);
+  request.onupgradeneeded=()=>{
+   request.result.createObjectStore("data");
   };
-};
-
-function saveRecords(){
-  const request=indexedDB.open("WildlifeViewerDB",1);
-
-  request.onsuccess=e=>{
-    const db=e.target.result;
-    const tx=db.transaction("data","readwrite");
-    tx.objectStore("data").put(records,"records");
-
-    tx.oncomplete=()=>{
-      status.textContent=records.length+
-        " observations saved on this Mac.";
-    };
-    tx.onerror=()=>{
-      status.textContent="Could not save database.";
-    };
-  };
-
-  request.onerror=()=>{
-    status.textContent="Could not open local database.";
-  };
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
 }
 
-file.addEventListener("change",async()=>{
-  const selected=file.files[0];
-  if(!selected)return;
+async function save(){
+ const db=await database();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction("data","readwrite");
+  tx.objectStore("data").put(observations,"records");
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error);
+ });
+ document.getElementById("status").textContent=
+ observations.length+" observations saved on this Mac.";
+}
 
-  try{
-    const data=JSON.parse(await selected.text());
+async function load(){
+ const db=await database();
+ const request=db.transaction("data","readonly")
+ .objectStore("data").get("records");
 
-    if(!Array.isArray(data.records))
-      throw new Error("Invalid backup format");
+ request.onsuccess=()=>{
+  observations=Array.isArray(request.result)?request.result:[];
+  document.getElementById("status").textContent=
+  observations.length+" observations saved on this Mac.";
+  renderRecords();
+  renderMap();
+ };
+}
 
-    records=data.records;
-    saveRecords();
-    render();
+document.getElementById("file").onchange=async e=>{
+ const f=e.target.files[0];
+ if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());
+  if(!Array.isArray(data.records))throw Error();
+  observations=data.records;
+  await save();
+  renderRecords();
+  renderMap();
+ }catch{
+  document.getElementById("status").textContent=
+  "Invalid wildlife backup file.";
+ }
+};
 
-  }catch(error){
-    status.textContent="Could not read backup: "+error.message;
+document.getElementById("clear").onclick=async()=>{
+ const code=prompt("ENTER ADMIN CODE");
+ if(code!=="4286"){
+  alert("Incorrect code.");
+  return;
+ }
+ if(confirm("Delete all saved observations?")){
+  observations=[];
+  await save();
+  renderRecords();
+  renderMap();
+ }
+};
+
+document.querySelectorAll("[data-page]").forEach(button=>{
+ button.onclick=()=>{
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+  document.querySelectorAll("[data-page]").forEach(b=>b.classList.remove("active"));
+  document.getElementById(button.dataset.page).classList.add("active");
+  button.classList.add("active");
+  if(button.dataset.page==="map"&&map){
+   setTimeout(()=>map.invalidateSize(),100);
   }
+ };
 });
 
-search.addEventListener("input",render);
+function validCoordinates(r){
+ const lat=Number(r.latitude);
+ const lng=Number(r.longitude);
+ return r.latitude!==""&&r.longitude!==""&&
+ Number.isFinite(lat)&&Number.isFinite(lng)&&
+ Math.abs(lat)<=90&&Math.abs(lng)<=180;
+}
 
-clear.onclick=()=>{
-  const code=prompt("ENTER ADMIN CODE:");
+function renderMap(){
+ if(!window.L)return;
+ if(!map){
+  map=L.map("mapCanvas").setView([54.5,-3],6);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+   attribution:"© OpenStreetMap contributors"
+  }).addTo(map);
+  markers=L.featureGroup().addTo(map);
+ }
+ markers.clearLayers();
+ const located=observations.filter(validCoordinates);
+ document.getElementById("mapStatus").textContent=
+ located.length+" mapped discoveries.";
 
-  if(code!=="4286"){
-    alert("Incorrect code. Database protected.");
-    return;
-  }
+ located.forEach(r=>{
+  const marker=L.marker([Number(r.latitude),Number(r.longitude)]);
+  marker.bindPopup(
+   "<b>"+escapeHTML(r.species||"Unidentified")+"</b><br>"+
+   escapeHTML(r.group||"")+
+   "<br>"+escapeHTML(r.habitat||"")
+  );
+  marker.addTo(markers);
+ });
+ if(located.length)map.fitBounds(markers.getBounds().pad(.15));
+}
 
-  if(confirm("WARNING: Delete all locally saved observations?")){
-    records=[];
-    saveRecords();
-    render();
-  }
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function renderRecords(){
+ const list=document.getElementById("recordsList");
+ const q=document.getElementById("search").value.toLowerCase();
+ list.replaceChildren();
+
+ observations.filter(r=>JSON.stringify(r).toLowerCase().includes(q))
+ .forEach(r=>{
+  const div=document.createElement("div");
+  div.className="record";
+  const title=document.createElement("h3");
+  title.textContent=r.species||"Unidentified";
+  div.append(title);
+
+  ["group","habitat","location","observationDate","notes"].forEach(key=>{
+   if(r[key]){
+    const p=document.createElement("p");
+    p.textContent=key+": "+r[key];
+    div.append(p);
+   }
+  });
+
+  (r.photos||[]).forEach(p=>{
+   if(p.data){
+    const img=document.createElement("img");
+    img.src=p.data;
+    div.append(img);
+   }
+  });
+  list.append(div);
+ });
+}
+
+document.getElementById("search").oninput=renderRecords;
+
+document.getElementById("photo").onchange=e=>{
+ const holder=document.getElementById("photoPreview");
+ holder.replaceChildren();
+ const f=e.target.files[0];
+ if(f){
+  const img=document.createElement("img");
+  img.style.maxWidth="180px";
+  img.src=URL.createObjectURL(f);
+  holder.append(img);
+ }
 };
 
-function render(){
-  const q=search.value.toLowerCase();
-  output.replaceChildren();
+document.getElementById("identifyButton").onclick=async()=>{
+ const clues=document.getElementById("clues").value.trim();
+ const group=document.getElementById("group").value;
+ const status=document.getElementById("identifyStatus");
+ const results=document.getElementById("results");
+ results.replaceChildren();
 
-  records.filter(r=>
-    JSON.stringify(r).toLowerCase().includes(q)
-  ).forEach(r=>{
-    const div=document.createElement("article");
-    div.className="record";
+ if(!clues){
+  status.textContent="Enter some animal characteristics first.";
+  return;
+ }
 
-    const title=document.createElement("h3");
-    title.textContent=r.species||"Unknown species";
-    div.appendChild(title);
+ status.textContent="Searching online species catalogue...";
 
-    [
-      ["Date",r.observationDate],
-      ["Time",r.observationTime],
-      ["Group",r.group],
-      ["Habitat",r.habitat],
-      ["Location",r.location],
-      ["Coordinates",r.latitude!==null&&r.longitude!==null
-        ?r.latitude+", "+r.longitude:""],
-      ["Notes",r.notes]
-    ].forEach(([label,value])=>{
-      if(value){
-        const p=document.createElement("p");
-        p.textContent=label+": "+value;
-        div.appendChild(p);
-      }
-    });
-
-    (r.photos||[]).forEach(photo=>{
-      if(photo.data){
-        const img=document.createElement("img");
-        img.src=photo.data;
-        img.alt=photo.name||"Observation photograph";
-        div.appendChild(img);
-      }
-    });
-
-    output.appendChild(div);
+ try{
+  const params=new URLSearchParams({
+   q:clues,
+   per_page:"12"
   });
-}
+  if(group)params.set("iconic_taxa",group);
+
+  const response=await fetch(
+   "https://api.inaturalist.org/v1/taxa/autocomplete?"+params
+  );
+  if(!response.ok)throw Error();
+  const data=await response.json();
+
+  if(!data.results.length){
+   status.textContent="No matches. Try different descriptive words.";
+   return;
+  }
+
+  status.textContent=
+  "Possible matches. These are suggestions, not confirmed identifications.";
+
+  data.results.slice(0,10).forEach(t=>{
+   const div=document.createElement("div");
+   div.className="result";
+
+   if(t.default_photo){
+    const img=document.createElement("img");
+    img.src=t.default_photo.medium_url;
+    div.append(img);
+   }
+
+   const details=document.createElement("div");
+   const name=document.createElement("b");
+   name.textContent=t.preferred_common_name||t.name;
+   details.append(name);
+
+   const scientific=document.createElement("p");
+   scientific.textContent=t.name+" · "+(t.rank||"");
+   details.append(scientific);
+
+   const link=document.createElement("a");
+   link.href="https://www.inaturalist.org/taxa/"+t.id;
+   link.target="_blank";
+   link.rel="noopener";
+   link.textContent="Species information";
+   details.append(link);
+
+   div.append(details);
+   results.append(div);
+  });
+ }catch{
+  status.textContent="Unable to connect. Check your internet connection.";
+ }
+};
+
+load().catch(()=>{
+ document.getElementById("status").textContent=
+ "Could not open the local database.";
+});
 </script>
 </body>
 </html>
