@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wildlife Records Viewer</title>
 <style>
+ #clear {
+  font-size: 10px;
+  padding: 5px 8px;
+  opacity: 0.65;
+}
 body{margin:0;background:#18231d;color:#e5e9df;font-family:Arial,sans-serif}
 header{padding:25px;background:#26372b;border-bottom:1px solid #52614f}
 main{max-width:1000px;margin:auto;padding:20px}
@@ -83,12 +88,19 @@ file.addEventListener("change",async()=>{
 
 search.addEventListener("input",render);
 
-clear.onclick=()=>{
- if(confirm("Delete all locally saved observations?")){
-  records=[];
-  saveRecords();
-  render();
- }
+clear.onclick = () => {
+  const code = prompt("ENTER ADMIN CODE:");
+
+  if (code !== "4286") {
+    alert("Incorrect code. Database protected.");
+    return;
+  }
+
+  if (confirm("WARNING: Delete all locally saved observations?")) {
+    records = [];
+    saveRecords();
+    render();
+  }
 };
 
 function render(){
